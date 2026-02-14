@@ -1,10 +1,7 @@
 ﻿using SalesERP.Models;
-using System;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Threading;
 
 namespace ERPDesktop
 {
@@ -26,16 +23,59 @@ namespace ERPDesktop
             LoadCustomers();
             LoadItems();
             NewInvoice();
-
-            dgItems.Loaded += DgItems_Loaded;
         }
 
-        private void DgItems_Loaded(object sender, RoutedEventArgs e)
+private void BtnFind_Click(object sender, RoutedEventArgs e)
+    {
+        InvoiceListWindow win = new InvoiceListWindow();
+        if (win.ShowDialog() == true)
         {
-            var comboColumn = dgItems.Columns[0] as DataGridComboBoxColumn;
-            comboColumn.ItemsSource = allItems;
+            LoadInvoice(win.SelectedInvoiceNumber.Value);
         }
+    }
 
+    public void LoadInvoice(int invoiceNumber)
+        {
+            var inv = db.Invoices
+        .Include(i => i.Customer)
+        .FirstOrDefault(x => x.InvoiceNumber == invoiceNumber);
+
+            if (inv == null)
+            {
+                MessageBox.Show("Invoice not found");
+                return;
+            }
+            txtInvoiceNo.Text = inv.InvoiceNumber.ToString();
+
+            cmbCustomers.SelectedValue = inv.CustomerId;
+
+            InvoiceItems.Clear();
+
+            var details = db.InvoiceDetails
+                .Where(x => x.InvoiceId == inv.InvoiceId)
+                .ToList();
+
+            foreach (var d in details)
+            {
+                InvoiceItemVM row = new InvoiceItemVM();
+
+                row.AllItems = AllItems;
+                row.ItemId = d.ItemId;   
+                row.Quantity = d.Quantity;
+                row.Price = d.Price;
+
+                row.PropertyChanged += Row_PropertyChanged;
+
+                InvoiceItems.Add(row);
+            }
+
+            CalculateTotal();
+        }
+        private void Open_Click(object sender, RoutedEventArgs e)
+        {
+            MainWindow main = new MainWindow(null); 
+            main.Show();
+        }
         void LoadCustomers()
         {
             cmbCustomers.ItemsSource = db.Customers.ToList();
@@ -86,8 +126,6 @@ namespace ERPDesktop
 
         private void btnSave_Click(object sender, RoutedEventArgs e)
         {
-            dgItems.CommitEdit(DataGridEditingUnit.Row, true);
-
             if (cmbCustomers.SelectedItem == null)
             {
                 MessageBox.Show("Customer required");
@@ -127,7 +165,6 @@ namespace ERPDesktop
             MessageBox.Show("Invoice saved successfully");
             NewInvoice();
         }
-
         private void BtnNew_Click(object sender, RoutedEventArgs e)
         {
             NewInvoice();

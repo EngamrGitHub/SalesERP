@@ -3,10 +3,6 @@
        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
        Title="Sales Invoice" Height="500" Width="900">
 
-   <Window.Resources>
-
-   </Window.Resources>
-
    <Grid Margin="10">
 
        <Grid.RowDefinitions>
@@ -15,7 +11,6 @@
            <RowDefinition Height="Auto"/>
        </Grid.RowDefinitions>
 
-       <!-- Header -->
        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
 
            <TextBlock Text="Invoice No:" VerticalAlignment="Center"/>
@@ -31,22 +26,29 @@
 
        </StackPanel>
 
-       <!-- Items -->
        <DataGrid x:Name="dgItems"
                  Grid.Row="1"
                  AutoGenerateColumns="False"
                  CanUserAddRows="True"
                  CellEditEnding="dgItems_CurrentCellChanged">
 
+
            <DataGrid.Columns>
 
-               <DataGridComboBoxColumn Header="Item"
-                                       Width="250"
-                                       SelectedValueBinding="{Binding ItemId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                <DataGridTemplateColumn Header="Item" Width="250">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding ItemName}" VerticalAlignment="Center"/>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+
+                    <DataGridTemplateColumn.CellEditingTemplate>
+                        <DataTemplate>
+                            <ComboBox
+                ItemsSource="{Binding DataContext.AllItems, RelativeSource={RelativeSource AncestorType=Window}}"
                                        SelectedValuePath="ItemId"
                                        DisplayMemberPath="ItemName"
                                        
-                                       />
 
                <DataGridTextColumn Header="Price" Binding="{Binding Price}" Width="120"/>
                <DataGridTextColumn Header="Quantity" Binding="{Binding Quantity}" Width="120"/>
@@ -56,7 +58,6 @@
 
        </DataGrid>
 
-       <!-- Footer -->
        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10">
 
            <TextBlock Text="Total:" VerticalAlignment="Center"/>
