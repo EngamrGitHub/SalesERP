@@ -1,56 +1,79 @@
-﻿using System.ComponentModel;
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Threading.Tasks;
+using SalesERP.Models;
 
-namespace SalesERP.Models
+namespace SalesERP
 {
     public class InvoiceItemVM : INotifyPropertyChanged
     {
-        private int? itemId;
-        private decimal price;
-        private int quantity;
+        private int _itemId;
+        public List<Item> AllItems { get; set; }
 
-        public int? ItemId
+        public int ItemId
         {
-            get => itemId;
+            get => _itemId;
             set
             {
-                itemId = value;
-                OnPropertyChanged(nameof(ItemId));
-                CalculateTotal();
+                if (_itemId == value) return;
+                _itemId = value;
+                OnPropertyChanged();
+
+                Item = AllItems.FirstOrDefault(i => i.ItemId == _itemId);
             }
         }
 
+        private Item _item;
+        public Item Item
+        {
+            get => _item;
+            set
+            {
+                _item = value;
+
+                if (_item != null)
+                    Price = _item.Price;
+
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ItemName));
+            }
+        }
+
+        public string ItemName => Item?.ItemName ?? "";
+
+        private decimal _price;
         public decimal Price
         {
-            get => price;
+            get => _price;
             set
             {
-                price = value;
-                OnPropertyChanged(nameof(Price));
-                CalculateTotal();
+                _price = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(LineTotal));
             }
         }
 
+        private int _quantity = 1;
         public int Quantity
         {
-            get => quantity;
+            get => _quantity;
             set
             {
-                quantity = value;
-                OnPropertyChanged(nameof(Quantity));
-                CalculateTotal();
+                _quantity = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(LineTotal));
             }
         }
 
-        public decimal LineTotal { get; private set; }
+        public decimal LineTotal => Price * Quantity;
 
-        void CalculateTotal()
-        {
-            LineTotal = Price * Quantity;
-            OnPropertyChanged(nameof(LineTotal));
-        }
+        public event PropertyChangedEventHandler? PropertyChanged;
 
-        public event PropertyChangedEventHandler PropertyChanged;
-        void OnPropertyChanged(string name)
+        private void OnPropertyChanged([CallerMemberName] string name = null)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
         }

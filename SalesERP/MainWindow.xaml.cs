@@ -1,4 +1,6 @@
-﻿using SalesERP.Models;
+﻿using Microsoft.EntityFrameworkCore;
+using SalesERP;
+using SalesERP.Models;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
@@ -7,22 +9,37 @@ namespace ERPDesktop
 {
     public partial class MainWindow : Window
     {
+        public int? InvoiceToLoad { get; set; }
+        public int? CurrentInvoiceId = null;
+
         ERPContext db = new ERPContext();
 
-        List<InvoiceDetail> invoiceItems =
-            new List<InvoiceDetail>();
+        public ObservableCollection<InvoiceItemVM> InvoiceItems { get; set; }
+            = new ObservableCollection<InvoiceItemVM>();
 
-        List<Item> allItems;
+        public List<Item> AllItems { get; set; }
 
-        public MainWindow()
+
+        public MainWindow() : this(null)
+        {
+        }
+
+        public MainWindow(int? invoiceNo = null)
         {
             InitializeComponent();
 
-            dgItems.ItemsSource = invoiceItems;
+            InvoiceToLoad = invoiceNo;
+
+            DataContext = this;
+            dgItems.ItemsSource = InvoiceItems;
 
             LoadCustomers();
             LoadItems();
-            NewInvoice();
+
+            if (InvoiceToLoad == null)
+                NewInvoice();
+            else
+                LoadInvoice(InvoiceToLoad.Value);
         }
 
 private void BtnFind_Click(object sender, RoutedEventArgs e)
@@ -45,8 +62,9 @@ private void BtnFind_Click(object sender, RoutedEventArgs e)
                 MessageBox.Show("Invoice not found");
                 return;
             }
-            txtInvoiceNo.Text = inv.InvoiceNumber.ToString();
+            CurrentInvoiceId = inv.InvoiceId;
 
+            txtInvoiceNo.Text = inv.InvoiceNumber.ToString();
             cmbCustomers.SelectedValue = inv.CustomerId;
 
             InvoiceItems.Clear();
@@ -83,12 +101,17 @@ private void BtnFind_Click(object sender, RoutedEventArgs e)
 
         void LoadItems()
         {
-            allItems = db.Items.ToList();
+            AllItems = db.Items.ToList();
         }
 
         void NewInvoice()
         {
-            invoiceItems.Clear();
+            InvoiceItems.Clear();
+            var row = new InvoiceItemVM();
+            row.AllItems = AllItems;
+            row.PropertyChanged += Row_PropertyChanged;
+
+            InvoiceItems.Add(row);
 
             int last = db.Invoices
                 .Select(i => (int?)i.InvoiceNumber)
@@ -97,31 +120,13 @@ private void BtnFind_Click(object sender, RoutedEventArgs e)
             txtInvoiceNo.Text = (last + 1).ToString();
 
             cmbCustomers.SelectedIndex = -1;
-            txtTotal.Text = "0";
-        }
-
-        private void dgItems_CurrentCellChanged(object sender, EventArgs e)
-        {
-            dgItems.CommitEdit(DataGridEditingUnit.Row, true);
-
-            foreach (var row in invoiceItems)
-            {
-                var item = allItems.FirstOrDefault(x => x.ItemId == row.ItemId);
-                if (item != null)
-                {
-                    row.Price = item.Price;
-                    row.LineTotal = row.Quantity * row.Price;
-                }
-            }
-
-            CalculateTotal();
-            dgItems.Items.Refresh();
+            txtTotal.Text = "0.00";
         }
 
         void CalculateTotal()
         {
-            decimal total = invoiceItems.Sum(x => x.LineTotal ?? 0);
-            txtTotal.Text = total.ToString();
+            decimal total = InvoiceItems.Sum(x => x.LineTotal);
+            txtTotal.Text = total.ToString("0.00");
         }
 
         private void btnSave_Click(object sender, RoutedEventArgs e)
@@ -132,7 +137,7 @@ private void BtnFind_Click(object sender, RoutedEventArgs e)
                 return;
             }
 
-            var validItems = invoiceItems
+            var validItems = InvoiceItems
                 .Where(x => x.ItemId != 0 && x.Quantity > 0)
                 .ToList();
 
@@ -144,25 +149,50 @@ private void BtnFind_Click(object sender, RoutedEventArgs e)
 
             Customer c = (Customer)cmbCustomers.SelectedItem;
 
-            Invoice inv = new Invoice()
-            {
-                InvoiceNumber = int.Parse(txtInvoiceNo.Text),
-                CustomerId = c.CustomerId,
-                Total = decimal.Parse(txtTotal.Text)
-            };
+            Invoice inv;
 
-            db.Invoices.Add(inv);
+            if (CurrentInvoiceId == null)
+            {
+                inv = new Invoice();
+                db.Invoices.Add(inv);
+            }
+            else
+            {
+                inv = db.Invoices.First(x => x.InvoiceId == CurrentInvoiceId);
+            }
+
+            inv.InvoiceNumber = int.Parse(txtInvoiceNo.Text);
+            inv.CustomerId = c.CustomerId;
+            inv.Total = decimal.Parse(txtTotal.Text);
+
             db.SaveChanges();
 
-            foreach (var item in validItems)
+
+            if (CurrentInvoiceId != null)
             {
-                item.InvoiceId = inv.InvoiceId;
-                db.InvoiceDetails.Add(item);
+                var oldDetails = db.InvoiceDetails
+                    .Where(x => x.InvoiceId == inv.InvoiceId);
+
+                db.InvoiceDetails.RemoveRange(oldDetails);
+                db.SaveChanges();
+            }
+
+            foreach (var vm in validItems)
+            {
+                InvoiceDetail d = new InvoiceDetail();
+                d.InvoiceId = inv.InvoiceId;
+                d.ItemId = vm.ItemId;
+                d.Quantity = vm.Quantity;
+                d.Price = vm.Price;
+                d.LineTotal = vm.LineTotal;
+
+                db.InvoiceDetails.Add(d);
             }
 
             db.SaveChanges();
 
-            MessageBox.Show("Invoice saved successfully");
+            MessageBox.Show("Saved Successfully");
+
             NewInvoice();
         }
         private void BtnNew_Click(object sender, RoutedEventArgs e)
@@ -170,21 +200,23 @@ private void BtnFind_Click(object sender, RoutedEventArgs e)
             NewInvoice();
         }
 
-        private void BtnDelete_Click(object sender, RoutedEventArgs e)
+        
+        private void Row_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            int invNo = int.Parse(txtInvoiceNo.Text);
-
-            var inv = db.Invoices.FirstOrDefault(x => x.InvoiceNumber == invNo);
-            if (inv == null) return;
-
-            var details = db.InvoiceDetails.Where(x => x.InvoiceId == inv.InvoiceId);
-            db.InvoiceDetails.RemoveRange(details);
-            db.Invoices.Remove(inv);
-
-            db.SaveChanges();
-
-            MessageBox.Show("Invoice deleted");
-            NewInvoice();
+            if (e.PropertyName == "LineTotal" || e.PropertyName == "Quantity" || e.PropertyName == "Price")
+            {
+                CalculateTotal();
+            }
         }
+
+        private void dgItems_InitializingNewItem(object sender, System.Windows.Controls.InitializingNewItemEventArgs e)
+        {
+            InvoiceItemVM row = e.NewItem as InvoiceItemVM;
+
+            row.AllItems = AllItems;
+
+            row.PropertyChanged += Row_PropertyChanged;
+        }
+       
     }
 }
